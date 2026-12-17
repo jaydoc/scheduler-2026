@@ -15,8 +15,8 @@ service cloud.firestore {
     }
     function linkPath(t) { return /databases/$(database)/documents/weekend2027_links/$(t); }
     function linkActive(t) { return exists(linkPath(t)) && get(linkPath(t)).data.active == true; }
-    // Deadline: Monday, Dec 14, 2026, 5 PM CST (= 23:00 UTC). Attendings can't save after this; admin can.
-    function beforeDeadline() { return request.time < timestamp.value(1797289200000); }
+    // Deadline: Friday, Dec 18, 2026, 5 PM CST (= 23:00 UTC). Attendings can't save after this; admin can.
+    function beforeDeadline() { return request.time < timestamp.value(1797634800000); }
     function validEntry(t) {
       return request.resource.data.keys().hasOnly(['who', 'token', 'want', 'rankings', 'ts', 'year'])
         && request.resource.data.who == get(linkPath(t)).data.name

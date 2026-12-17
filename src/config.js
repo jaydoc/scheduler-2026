@@ -143,8 +143,8 @@ export const DEFAULT_MAX_ESTIMATE = "7–8";
 
 // Submission deadline. After this, attendings can view but not change anything
 // (the admin still can). Keep in step with the date in firestore.rules.
-export const DEADLINE = "2026-12-14T17:00:00-06:00";
-export const DEADLINE_LABEL = "Monday, Dec 14, 2026 at 5 PM CST";
+export const DEADLINE = "2026-12-18T17:00:00-06:00";
+export const DEADLINE_LABEL = "Friday, Dec 18, 2026 at 5 PM CST";
 export const DEADLINE_MS = Date.parse(DEADLINE);
 
 // The live address. Preview mode (?demo) is switched off here so attendings
