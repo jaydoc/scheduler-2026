@@ -211,6 +211,12 @@ function firebaseStore() {
     },
     setMeta: (data) => setDoc(doc(db, COL.meta, "public"), { ...data, ts: serverTimestamp() }, { merge: true }),
     saveAllocation: (data) => setDoc(doc(db, COL.alloc, "final"), { ...data, ts: serverTimestamp() }),
+    async loadAllocation() {
+      const s = await getDoc(doc(db, COL.alloc, "final"));
+      if (!s.exists()) return null;
+      const d = s.data();
+      return { ...d, savedAt: d.ts?.toMillis?.() ?? null };
+    },
 
     // ---- personal links (admin) ----
     async listLinks() {
@@ -289,7 +295,8 @@ function demoStore() {
     async resetUser(key) { ls.removeItem(k("draft", key)); ls.removeItem(k("sub", key)); },
     async getMeta() { return get(k("meta")) || {}; },
     async setMeta(data) { set(k("meta"), { ...(get(k("meta")) || {}), ...data }); },
-    async saveAllocation(data) { set(k("alloc"), data); },
+    async saveAllocation(data) { set(k("alloc"), { ...data, savedAt: Date.now() }); },
+    async loadAllocation() { return get(k("alloc")); },
     async listLinks() { return Object.entries(links()).map(([token, v]) => ({ token, ...v })); },
     async createLink(name) {
       const t = newToken(); const all = links();

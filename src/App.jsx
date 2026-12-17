@@ -670,7 +670,7 @@ export default function App() {
   const myServiceMonths = useMemo(() => (me ? serviceMonthsFor(me) : []), [me]);
 
   // ---- admin ----
-  const loadAllSubmissions = async () => {
+  const loadAllSubmissions = async ({ quiet = false } = {}) => {
     setLoadingSubmissions(true);
     try {
       const [subs, linkList] = await Promise.all([store.listSubmissions(), store.listLinks()]);
@@ -687,7 +687,8 @@ export default function App() {
       const currentIds = new Set(current.map((x) => x.id));
       setAllSubmissions(current);
       setStaleSubmissions(subs.filter((x) => !currentIds.has(x.id)));
-      if (subs.length === 0) alert("No submissions found yet.");
+      if (subs.length === 0 && !quiet) alert("No submissions found yet.");
+      return current;
     } catch (e) {
       console.error("Failed to load submissions", e);
       alert("Failed to load submissions. Error: " + e.message);
@@ -750,7 +751,7 @@ export default function App() {
       weekends: WEEKENDS, onService: ON_SERVICE, rankings: rankingsByName, targets: targetsInfo.targets,
       scheduler: SCHEDULER_NAME, seed, fillShortfallsFirst: fillShortFirst,
     });
-    setAllocatedSchedule({ ...res, targets: targetsInfo.targets, seed });
+    setAllocatedSchedule({ ...res, targets: targetsInfo.targets, seed, fillShortfallsFirst: fillShortFirst });
     setShowAllocationModal(true);
   };
 
@@ -805,12 +806,53 @@ export default function App() {
       await store.saveAllocation({
         year: YEAR, schedule: JSON.parse(JSON.stringify(allocatedSchedule.schedule)), counts: allocCounts,
         targets: allocatedSchedule.targets, seed: allocatedSchedule.seed, createdBy: selected?.name || "Admin",
+        how: JSON.parse(JSON.stringify(allocatedSchedule.how || {})), fillShortfallsFirst: !!allocatedSchedule.fillShortfallsFirst,
       });
+      setAllocatedSchedule((prev) => ({ ...prev, savedAt: Date.now() }));
       alert("Allocation saved successfully!");
     } catch (e) {
       console.error("Failed to save allocation", e);
       alert("Failed to save allocation");
     }
+  };
+
+  /** Reopen the saved schedule (including hand edits) in the results window. */
+  const loadSavedAllocation = async () => {
+    let saved;
+    try { saved = await store.loadAllocation(); } catch (e) { alert("Could not load the saved allocation: " + e.message); return; }
+    if (!saved?.schedule) { alert("No saved allocation yet."); return; }
+    const subs = await loadAllSubmissions({ quiet: true });
+    if (!subs) return;
+    const rankingsByName = Object.fromEntries(subs.map((x) => [x.who, Array.isArray(x.rankings) ? x.rankings : []]));
+    const targets = saved.targets || {};
+    const schedule = saved.schedule;
+    const key = (d, s) => `${d}|${s}`;
+    // Re-run with the saved settings to recover how each weekend was assigned (older saves didn't store it).
+    const flags = saved.fillShortfallsFirst === undefined ? [true, false] : [!!saved.fillShortfallsFirst];
+    let base = null, best = -1, usedFlag = flags[0];
+    for (const f of flags) {
+      const r = allocate({ weekends: WEEKENDS, onService: ON_SERVICE, rankings: rankingsByName, targets, scheduler: SCHEDULER_NAME, seed: saved.seed, fillShortfallsFirst: f });
+      let m = 0;
+      for (const w of WEEKENDS) for (const s of ["RNI", "COA"]) if (schedule[w.date]?.[s] && r.schedule[w.date]?.[s] === schedule[w.date][s]) m++;
+      if (m > best) { best = m; base = r; usedFlag = f; }
+    }
+    const how = {};
+    for (const w of WEEKENDS) for (const s of ["RNI", "COA"]) {
+      const n = schedule[w.date]?.[s];
+      if (!n) continue;
+      const k = key(w.date, s);
+      how[k] = saved.how?.[k] || (base.schedule[w.date]?.[s] === n ? base.how[k] : "edited");
+    }
+    const holidayCounts = Object.fromEntries(ATTENDINGS.map((a) => [a.name, 0]));
+    for (const w of WEEKENDS) for (const s of ["RNI", "COA"]) { const n = schedule[w.date]?.[s]; if (n && w.paid) holidayCounts[n] = (holidayCounts[n] || 0) + 1; }
+    const same = (x) => schedule[x.date]?.[x.service] && how[key(x.date, x.service)] !== "edited";
+    setAllocatedSchedule({
+      ...base, schedule, how, targets, seed: saved.seed, fillShortfallsFirst: usedFlag, holidayCounts,
+      leftover: base.leftover.filter((x) => same(x) && how[key(x.date, x.service)] === "leftover"),
+      toShort: base.toShort.filter((x) => same(x) && schedule[x.date]?.[x.service] === x.name),
+      savedAt: saved.savedAt || null, loaded: true,
+    });
+    setShowAllocationModal(true);
   };
 
   const downloadAllocationCSV = () => {
@@ -1124,7 +1166,7 @@ Jegen`;
                         <div style={cardStyle}>
                           <h4 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 700 }}>📊 View All Submissions</h4>
                           <div style={{ display: 'flex', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
-                            <button className="btn btn-green" onClick={loadAllSubmissions} disabled={loadingSubmissions}>
+                            <button className="btn btn-green" onClick={() => loadAllSubmissions()} disabled={loadingSubmissions}>
                               {loadingSubmissions ? 'Loading...' : 'Load All Submissions'}
                             </button>
                             {allSubmissions.length > 0 && (
@@ -1262,6 +1304,9 @@ Jegen`;
                             disabled={allSubmissions.length === 0}
                           >
                             Run Allocation Algorithm
+                          </button>{' '}
+                          <button className="btn" onClick={loadSavedAllocation}>
+                            Load Saved Allocation
                           </button>
                         </div>
                       </div>
@@ -1487,6 +1532,11 @@ Jegen`;
         <div className="modal-overlay">
           <div className="modal" style={{ width: 'min(900px, 94vw)', maxHeight: '90vh', overflow: 'auto' }}>
             <h3>🎯 Allocation Results</h3>
+            {allocatedSchedule.loaded && (
+              <div style={{ fontSize: 13, background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 8, padding: '8px 12px', marginBottom: 12 }}>
+                This is your <b>saved</b> allocation{allocatedSchedule.savedAt ? ` (saved ${new Date(allocatedSchedule.savedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })})` : ''}, including any changes you made by hand. Click Save again after making more changes.
+              </div>
+            )}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 20 }}>
               <div style={{ background: '#f0fdf4', padding: 12, borderRadius: 8, textAlign: 'center' }}>
                 <div style={{ fontSize: 24, fontWeight: 800, color: '#15803d' }}>
