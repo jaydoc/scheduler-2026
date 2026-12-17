@@ -16,6 +16,8 @@ import {
 } from "./config.js";
 import { computeTargets, allocate, estimateAllMax, countSchedule, makeRng } from "./allocate.js";
 import { createStore, personalLinkUrl } from "./store.js";
+import { analyzeFairness } from "./fairness.js";
+import FairnessReport from "./FairnessReport.jsx";
 
 // ---------------------------------------------------------------------
 // Weekend list in the shape the screens use: months["01"] = [{ day, date, rni, coa, isTaken, detail }]
@@ -558,6 +560,8 @@ export default function App() {
   const [meta, setMeta] = useState({});
   const [seed, setSeed] = useState(String(YEAR));
   const [fillShortFirst, setFillShortFirst] = useState(false);
+  const [showFairness, setShowFairness] = useState(false);
+  const [fairAnon, setFairAnon] = useState(false);
 
   const dragIndex = useRef(null);
   const onDragStartItem = (index) => () => { dragIndex.current = index; };
@@ -774,6 +778,25 @@ export default function App() {
     }
     return { filled, unfilled, clashes, total: TOTAL_SLOTS };
   }, [allocatedSchedule]);
+
+  const fairness = useMemo(() => {
+    if (!allocatedSchedule) return null;
+    return analyzeFairness({
+      names: ATTENDINGS.map((a) => a.name), weekends: WEEKENDS,
+      schedule: allocatedSchedule.schedule, how: allocatedSchedule.how,
+      rankings: Object.fromEntries(allSubmissions.map((x) => [x.who, Array.isArray(x.rankings) ? x.rankings : []])),
+      requests: Object.fromEntries(allSubmissions.filter((x) => x.want).map((x) => [x.who, x.want])),
+      targets: allocatedSchedule.targets,
+    });
+  }, [allocatedSchedule, allSubmissions]);
+  const fairGenerated = () => `Generated ${new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}`;
+  const downloadGroupReport = async () => {
+    if (!fairness) return;
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const body = renderToStaticMarkup(<FairnessReport analysis={fairness} anon generated={fairGenerated()} seed={allocatedSchedule.seed} />);
+    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${YEAR} Weekend Allocation</title></head><body style="margin:0;padding:24px;max-width:1000px;margin:0 auto">${body}</body></html>`;
+    downloadBlob(new Blob([html], { type: "text/html" }), `${YEAR}-weekend-allocation-summary.html`);
+  };
 
   const saveAllocation = async () => {
     if (!allocatedSchedule) return;
@@ -1444,6 +1467,22 @@ Jegen`;
         </div>
       )}
 
+      {showFairness && fairness && (
+        <div className="modal-overlay" style={{ zIndex: 200 }}>
+          <div className="modal" style={{ width: 'min(1100px, 96vw)', maxHeight: '92vh', overflow: 'auto' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 14 }}>
+              <div className="tabs" style={{ display: 'flex', gap: 6 }}>
+                <button className={`btn ${!fairAnon ? 'btn-green' : ''}`} onClick={() => setFairAnon(false)}>My version (names)</button>
+                <button className={`btn ${fairAnon ? 'btn-green' : ''}`} onClick={() => setFairAnon(true)}>Group version (anonymous)</button>
+              </div>
+              <div style={{ flex: 1 }} />
+              <button className="btn" onClick={downloadGroupReport}>Download group version</button>
+              <button className="btn" onClick={() => setShowFairness(false)}>Close</button>
+            </div>
+            <FairnessReport analysis={fairness} anon={fairAnon} seed={allocatedSchedule.seed} generated={fairGenerated()} />
+          </div>
+        </div>
+      )}
       {showAllocationModal && allocatedSchedule && allocStats && (
         <div className="modal-overlay">
           <div className="modal" style={{ width: 'min(900px, 94vw)', maxHeight: '90vh', overflow: 'auto' }}>
@@ -1549,6 +1588,9 @@ Jegen`;
             </div>
 
             <div style={{ display: "flex", gap: 8, flexWrap: 'wrap' }}>
+              <button className="btn btn-green" onClick={() => { setFairAnon(false); setShowFairness(true); }}>
+                📊 Fairness Report
+              </button>
               <button className="btn btn-green" onClick={saveAllocation}>
                 Save Allocation to Database
               </button>
