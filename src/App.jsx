@@ -1491,7 +1491,14 @@ Jegen`;
               )}
               {allocatedSchedule.toShort?.length > 0 && (
                 <div style={{ fontSize: 12, marginTop: 4, color: '#92400e' }}>
-                  {allocatedSchedule.toShort.length} unranked weekend(s) were given to people still short of their number.
+                  {allocatedSchedule.toShort.length} unranked weekend(s) were given to people still short of their number:
+                  <ul style={{ margin: '4px 0 0 18px', padding: 0 }}>
+                    {Object.entries(allocatedSchedule.toShort.reduce((m, x) => ((m[x.name] ||= []).push(x), m), {}))
+                      .sort(([a], [b]) => a.localeCompare(b))
+                      .map(([name, list]) => (
+                        <li key={name}><strong>{name}</strong>: {list.map((x) => `${fmtLabel(x.date)} (${x.service})`).join(', ')}</li>
+                      ))}
+                  </ul>
                 </div>
               )}
               <div style={{ fontSize: 11, marginTop: 6, color: '#64748b' }}>Lottery seed: {allocatedSchedule.seed}</div>
