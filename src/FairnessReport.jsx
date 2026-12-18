@@ -114,18 +114,26 @@ function PersonCard({ p, scale, anon, accent, renderExtra }) {
   );
 }
 
-function Section({ title, note, accent, people, scale, anon, renderExtra }) {
+function Section({ title, note, accent, people, scale, anon, renderExtra, pdf }) {
   if (!people.length) return null;
+  const card = (p) => <PersonCard key={p.name} p={p} scale={scale} anon={anon} accent={accent} renderExtra={renderExtra} />;
+  // PDF: two cards per row, each row its own block so page breaks never cut a card.
+  const rows = [];
+  if (pdf) for (let i = 0; i < people.length; i += 2) rows.push(people.slice(i, i + 2));
   return (
     <section style={{ marginTop: 22 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 4 }}>
-        <span style={{ width: 10, height: 10, borderRadius: 999, background: accent, display: "inline-block" }} />
-        <h3 style={{ fontSize: 16, margin: 0 }}>{title} <span style={{ color: C.soft, fontWeight: 500 }}>({people.length})</span></h3>
+      <div data-pdf-block="" data-keep-next="" style={{ paddingBottom: pdf ? 10 : 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 4 }}>
+          <span style={{ width: 10, height: 10, borderRadius: 999, background: accent, display: "inline-block" }} />
+          <h3 style={{ fontSize: 16, margin: 0 }}>{title} <span style={{ color: C.soft, fontWeight: 500 }}>({people.length})</span></h3>
+        </div>
+        {note && <div style={{ fontSize: 12.5, color: C.soft, margin: pdf ? "0 0 0 20px" : "0 0 10px 20px", lineHeight: 1.45 }}>{note}</div>}
       </div>
-      {note && <div style={{ fontSize: 12.5, color: C.soft, margin: "0 0 10px 20px", lineHeight: 1.45 }}>{note}</div>}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 10 }}>
-        {people.map((p) => <PersonCard key={p.name} p={p} scale={scale} anon={anon} accent={accent} renderExtra={renderExtra} />)}
-      </div>
+      {pdf
+        ? rows.map((r, i) => (
+            <div key={i} data-pdf-block="" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, paddingBottom: 10, alignItems: "start" }}>{r.map(card)}</div>
+          ))
+        : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 10 }}>{people.map(card)}</div>}
     </section>
   );
 }
@@ -135,7 +143,7 @@ function Section({ title, note, accent, people, scale, anon, renderExtra }) {
  * @param anon         true = group version (no names, no scheduler-specific detail)
  * @param renderExtra  optional (person) => node, shown at the bottom of each card (named version only)
  */
-export default function FairnessReport({ analysis, anon = false, seed, generated, renderExtra }) {
+export default function FairnessReport({ analysis, anon = false, seed, generated, renderExtra, pdf = false }) {
   const { people, summary: s } = analysis;
   const labels = anon ? anonLabels(people.map((p) => p.name), String(seed || "")) : null;
   const all = people.map((p) => ({ ...p, label: anon ? labels[p.name] : p.name })).sort((a, b) => a.label.localeCompare(b.label));
@@ -149,12 +157,12 @@ export default function FairnessReport({ analysis, anon = false, seed, generated
 
   return (
     <div style={{ fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif", color: C.ink }}>
-      <div style={{ background: C.brand, color: "#fff", borderRadius: 12, padding: "16px 18px", borderBottom: `4px solid ${C.gold}` }}>
+      <div data-pdf-block="" style={{ background: C.brand, color: "#fff", borderRadius: 12, padding: "16px 18px", borderBottom: `4px solid ${C.gold}` }}>
         <div style={{ fontSize: 20, fontWeight: 800 }}>2027 Weekend Allocation — {anon ? "How it turned out" : "Fairness report"}</div>
         {generated && <div style={{ fontSize: 12, opacity: 0.85, marginTop: 2 }}>{generated}{!anon && seed ? ` · lottery seed ${seed}` : ""}</div>}
       </div>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, margin: "14px 0" }}>
+      <div data-pdf-block="" style={{ display: "flex", flexWrap: "wrap", gap: 10, margin: "14px 0" }}>
         <Tile big={`${s.filled} / ${s.slots}`} small="weekend slots filled" />
         <Tile big={pct(s.fromRanksPct)} small={`of weekends were people's own choices (${s.fromRanks})`} />
         <Tile big={`${s.metNumber} / ${s.activeCount}`} small="people who got their full number" />
@@ -162,7 +170,7 @@ export default function FairnessReport({ analysis, anon = false, seed, generated
         <Tile big={`${s.holidayMin}–${s.holidayMax}`} small="paid holiday weekends per person" />
       </div>
 
-      <div style={{ fontSize: 13, lineHeight: 1.55, background: "#f6faf7", border: "1px solid #d7eadd", borderRadius: 10, padding: "10px 14px" }}>
+      <div data-pdf-block="" style={{ fontSize: 13, lineHeight: 1.55, background: "#f6faf7", border: "1px solid #d7eadd", borderRadius: 10, padding: "10px 14px" }}>
         <b>How weekends were assigned.</b> Everyone choosing "as many as possible" got the same share; anyone asking for a specific number got it, up to that share,
         and the few weekends left after the equal share were given out one per person. Attendings on RNI or COA service got priority for the weekends they ranked in that month.
         Everything else was assigned in turns from people's rankings, always going next to whoever was furthest from their number, so nobody's turn depended on when they submitted.
@@ -170,16 +178,16 @@ export default function FairnessReport({ analysis, anon = false, seed, generated
         {!anon && " The lottery seed only breaks ties; the same seed and submissions always give the same result."}
       </div>
 
-      <div style={{ marginTop: 16 }}><Legend /></div>
+      <div data-pdf-block="" style={{ marginTop: 16 }}><Legend /></div>
 
-      <Section title={anon ? "Given weekends they didn't rank" : "Asked to consider weekends they didn't rank"} accent={C.unranked} people={unrankedGroup} scale={scale} anon={anon} renderExtra={extra}
+      <Section title={anon ? "Given weekends they didn't rank" : "Asked to consider weekends they didn't rank"} accent={C.unranked} people={unrankedGroup} scale={scale} anon={anon} renderExtra={extra} pdf={pdf}
         note="Their rankings ran out before they reached their number (mostly because choices in other people's service months went to the attending on service), so open weekends were used to bring them up to it." />
-      <Section title="Short of their number" accent={C.short} people={shortGroup} scale={scale} anon={anon} renderExtra={extra}
+      <Section title="Short of their number" accent={C.short} people={shortGroup} scale={scale} anon={anon} renderExtra={extra} pdf={pdf}
         note="Not enough of their ranked weekends were available, and no open weekend could be used." />
-      <Section title="Got their number from their own choices" accent={C.priority} people={okGroup} scale={scale} anon={anon} renderExtra={extra}
+      <Section title="Got their number from their own choices" accent={C.priority} people={okGroup} scale={scale} anon={anon} renderExtra={extra} pdf={pdf}
         note={"Every weekend these attendings received was one they ranked. \"Top choices\" shows how many of their top N (N = their number) they got; the rest came from further down their list."} />
       {none.length > 0 && (
-        <section style={{ marginTop: 22 }}>
+        <section data-pdf-block="" style={{ marginTop: 22 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <span style={{ width: 10, height: 10, borderRadius: 999, background: "#cbd5e1", display: "inline-block" }} />
             <h3 style={{ fontSize: 16, margin: 0 }}>Didn't ask for weekends <span style={{ color: C.soft, fontWeight: 500 }}>({none.length})</span></h3>
@@ -190,7 +198,7 @@ export default function FairnessReport({ analysis, anon = false, seed, generated
         </section>
       )}
 
-      <div style={{ fontSize: 12, color: C.soft, marginTop: 22, borderTop: `1px solid ${C.line}`, paddingTop: 10, lineHeight: 1.5 }}>
+      <div data-pdf-block="" style={{ fontSize: 12, color: C.soft, marginTop: 22, borderTop: `1px solid ${C.line}`, paddingTop: 10, lineHeight: 1.5 }}>
         "Top choices" compares each person's top N ranked weekends (N = their number) with what they received. On-service priority means many top choices
         in someone else's service month go to that attending first, so 40–60% is typical even when everything is working as intended.
       </div>

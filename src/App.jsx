@@ -16,7 +16,7 @@ import {
 } from "./config.js";
 import { computeTargets, allocate, estimateAllMax, countSchedule, makeRng } from "./allocate.js";
 import { createStore, personalLinkUrl } from "./store.js";
-import { analyzeFairness, personalSummary } from "./fairness.js";
+import { analyzeFairness, personalSummary, personalEmailHtml } from "./fairness.js";
 import FairnessReport from "./FairnessReport.jsx";
 
 // ---------------------------------------------------------------------
@@ -797,18 +797,31 @@ export default function App() {
     return capped.length ? Math.min(...capped.map((p) => p.target)) : null;
   }, [fairness]);
   const summaryText = (p) => personalSummary(p, WEEKENDS, { greeting: `Dr. ${p.name}`, level: fairLevel });
-  const summaryMailto = (p) => {
-    const a = ATTENDING_BY_NAME[p.name];
-    return `mailto:${encodeURIComponent(a?.email || "")}?subject=${encodeURIComponent(`Your ${YEAR} weekends`)}&body=${encodeURIComponent(summaryText(p))}`;
+  const fairScale = useMemo(() => (fairness ? Math.max(1, ...fairness.people.map((p) => Math.max(p.target, p.got))) : 1), [fairness]);
+  const summaryHtml = (p) => personalEmailHtml(p, WEEKENDS, { greeting: `Dr. ${p.name}`, level: fairLevel, scale: fairScale });
+  /** Copy the summary as formatted text (with the bar) so it pastes into Outlook as-is. */
+  const copySummary = async (p, quiet = false) => {
+    const html = summaryHtml(p), text = summaryText(p);
+    try {
+      if (window.ClipboardItem && navigator.clipboard?.write) {
+        await navigator.clipboard.write([new window.ClipboardItem({
+          "text/html": new Blob([html], { type: "text/html" }),
+          "text/plain": new Blob([text], { type: "text/plain" }),
+        })]);
+      } else await navigator.clipboard.writeText(text);
+      if (!quiet) alert("Copied. Paste it into an email (Ctrl+V).");
+      return true;
+    } catch {
+      window.prompt("Copy this summary:", text);
+      return false;
+    }
   };
-  // Outlook can cut off long mailto links, so long summaries go via the clipboard.
+  // mailto can't carry formatting or pictures, so the formatted summary goes via the clipboard.
   const composeSummary = async (p) => {
-    const full = summaryMailto(p);
-    if (full.length <= 1800) { window.location.href = full; return; }
     const a = ATTENDING_BY_NAME[p.name];
-    try { await navigator.clipboard.writeText(summaryText(p)); } catch { /* ignore */ }
+    const ok = await copySummary(p, true);
     window.location.href = `mailto:${encodeURIComponent(a?.email || "")}?subject=${encodeURIComponent(`Your ${YEAR} weekends`)}`;
-    setTimeout(() => alert("This summary is long, so it has been copied. Paste it into the email (Ctrl+V)."), 300);
+    if (ok) setTimeout(() => alert(`An email to ${p.name} is opening. The summary (with the chart) is copied: click in the message body and paste (Ctrl+V).`), 400);
   };
   const renderSummaryTools = (p) => {
     if (!p.target && !p.got) return null;
@@ -818,13 +831,22 @@ export default function App() {
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <button className="btn" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => setOpenSummary(open ? null : p.name)}>{open ? 'Hide personal summary' : 'Personal summary'}</button>
           <button className="btn" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => composeSummary(p)}>Compose email</button>
-          <button className="btn" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => copyText(summaryText(p))}>Copy</button>
+          <button className="btn" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => copySummary(p)}>Copy</button>
         </div>
-        {open && <pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit', fontSize: 12.5, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: 10, marginTop: 8, lineHeight: 1.45 }}>{summaryText(p)}</pre>}
+        {open && <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, padding: 12, marginTop: 8, overflowX: 'auto' }} dangerouslySetInnerHTML={{ __html: summaryHtml(p) }} />}
       </div>
     );
   };
   const fairGenerated = () => `Generated ${new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}`;
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const downloadGroupPdf = async () => {
+    if (!fairness || pdfBusy) return;
+    setPdfBusy(true);
+    try {
+      const { elementToPdf } = await import("./pdfExport.js");
+      await elementToPdf(<FairnessReport analysis={fairness} anon pdf generated={fairGenerated()} seed={allocatedSchedule.seed} />, `${YEAR}-weekend-allocation-summary.pdf`);
+    } catch (e) { alert("Could not make the PDF: " + e.message); } finally { setPdfBusy(false); }
+  };
   const downloadGroupReport = async () => {
     if (!fairness) return;
     const { renderToStaticMarkup } = await import("react-dom/server");
@@ -1555,7 +1577,8 @@ Jegen`;
                 <button className={`btn ${fairAnon ? 'btn-green' : ''}`} onClick={() => setFairAnon(true)}>Group version (anonymous)</button>
               </div>
               <div style={{ flex: 1 }} />
-              <button className="btn" onClick={downloadGroupReport}>Download group version</button>
+              <button className="btn btn-green" onClick={downloadGroupPdf} disabled={pdfBusy}>{pdfBusy ? 'Making PDF…' : 'Group version as PDF'}</button>
+              <button className="btn" onClick={downloadGroupReport}>Group version as web page</button>
               <button className="btn" onClick={() => setShowFairness(false)}>Close</button>
             </div>
             <FairnessReport analysis={fairness} anon={fairAnon} seed={allocatedSchedule.seed} generated={fairGenerated()} renderExtra={renderSummaryTools} />
