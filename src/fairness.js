@@ -199,3 +199,77 @@ export function personalSummary(p, weekends, { greeting, level, signature = "Jeg
   L.push("", "Thanks,", signature);
   return L.join("\n");
 }
+
+// ---------- HTML email version (Outlook-friendly: tables + bgcolor, inline styles) ----------
+const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const EC = { priority: "#1e7d46", own: "#5cc285", unranked: "#e89b0c", short: "#b91c1c", track: "#eef2f6", ink: "#1e293b", soft: "#64748b", line: "#e2e8f0", brand: "#1a5632" };
+
+/**
+ * Rich HTML version of personalSummary, for pasting into Outlook.
+ * @param scale  bar length in weekends (largest number in the group), so bars are comparable
+ */
+export function personalEmailHtml(p, weekends, { greeting, level, signature = "Jegen", scale } = {}) {
+  const wk = Object.fromEntries(weekends.map((w) => [w.date, w]));
+  const lbl = (d, s) => `${weekendLabel(wk[d])} (${s})`;
+  const font = "font-family:Calibri,Segoe UI,Arial,sans-serif;font-size:14px;color:" + EC.ink + ";";
+  const out = [];
+  out.push(`<div style="${font}">`);
+  out.push(`<p style="margin:0 0 10px">Hi ${esc(greeting)},</p><p style="margin:0 0 12px">Here's how your 2027 weekend preferences were handled.</p>`);
+  const req = p.request;
+  if (!req || p.target === 0) {
+    out.push(`<p>You didn't ask for any weekends, so none were assigned to you.</p>`);
+  } else {
+    const asked = req.type === "max" ? '"as many as possible"' : `${req.n} weekend${req.n === 1 ? "" : "s"}`;
+    let line = `You asked for <b>${asked}</b>.`;
+    if (req.type === "number" && req.n > p.target) line = `You asked for <b>${asked}</b>. More weekends were requested than there are slots, so everyone asking for more than the equal share was set to that share: <b>${p.target}</b>.`;
+    else if (req.type === "max") line = `You asked for <b>${asked}</b>; the equal share for that group came to <b>${level ?? p.target}</b>.`;
+    out.push(`<p style="margin:0 0 12px">${line}</p>`);
+
+    const fromOS = p.assigned.filter((x) => x.rank && x.how === "on-service").length;
+    const fromR = p.assigned.filter((x) => x.rank && x.how !== "on-service").length;
+    const unr = p.assigned.filter((x) => !x.rank).length;
+    const short = Math.max(0, p.target - p.got);
+    const S = Math.max(scale || 0, p.target, p.got, 1);
+    const px = (n) => Math.round((n / S) * 420);
+    const segs = [[fromOS, EC.priority], [fromR, EC.own], [unr, EC.unranked]].filter(([n]) => n > 0);
+    const rest = 420 - segs.reduce((a, [n]) => a + px(n), 0) - (short ? px(short) : 0);
+    out.push(`<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:2px 0;margin:4px 0 6px"><tr>`);
+    for (const [n, c] of segs) out.push(`<td width="${px(n)}" height="16" bgcolor="${c}" style="width:${px(n)}px;height:16px;background:${c};font-size:0;line-height:0">&nbsp;</td>`);
+    if (short) out.push(`<td width="${px(short)}" height="12" style="width:${px(short)}px;height:12px;border:2px dashed ${EC.short};font-size:0;line-height:0">&nbsp;</td>`);
+    if (rest > 0) out.push(`<td width="${rest}" height="16" bgcolor="${EC.track}" style="width:${rest}px;height:16px;background:${EC.track};font-size:0;line-height:0">&nbsp;</td>`);
+    out.push(`</tr></table>`);
+    const key = (c, t) => `<span style="display:inline-block;width:10px;height:10px;background:${c};margin:0 4px 0 0"></span>${t}`;
+    out.push(`<p style="margin:0 0 14px;font-size:13px;color:${EC.soft}"><b style="color:${EC.ink}">${p.got} of ${p.target}</b> weekends &nbsp;·&nbsp; ` +
+      [fromOS && key(EC.priority, `${fromOS} on-service priority`), fromR && key(EC.own, `${fromR} from your rankings`), unr && key(EC.unranked, `${unr} not on your list`),
+        short && `<span style="color:${EC.short}">${short} short</span>`].filter(Boolean).join(" &nbsp; ") +
+      ` &nbsp;·&nbsp; you ranked ${p.ranked}</p>`);
+
+    const th = `style="text-align:left;padding:4px 8px;border-bottom:1px solid ${EC.line};font-size:12px;color:${EC.soft};font-weight:600"`;
+    const td = `style="padding:4px 8px;border-bottom:1px solid ${EC.line};font-size:13px;vertical-align:top"`;
+    const dot = (c) => `<span style="display:inline-block;width:10px;height:10px;background:${c}"></span>`;
+    out.push(`<p style="margin:12px 0 4px;font-weight:700;color:${EC.brand}">Your weekends</p>`);
+    out.push(`<table cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr><th ${th}></th><th ${th}>Weekend</th><th ${th}>How you got it</th></tr>`);
+    for (const x of p.assigned) {
+      const c = !x.rank ? EC.unranked : x.how === "on-service" ? EC.priority : EC.own;
+      const how = (x.rank ? `your #${x.rank} choice${x.how === "on-service" ? ", on-service priority" : ""}` : "not on your list; assigned to bring you up to your number") + (x.holiday ? ` · ${esc(x.holiday)} holiday` : "");
+      out.push(`<tr><td ${td}>${dot(c)}</td><td ${td} nowrap><b style="white-space:nowrap">${esc(lbl(x.date, x.service))}</b></td><td ${td}>${how}</td></tr>`);
+    }
+    out.push(`</table>`);
+
+    const missed = p.choices.filter((c) => c.outcome !== "got" && c.outcome !== "notNeeded");
+    const notNeeded = p.choices.filter((c) => c.outcome === "notNeeded");
+    if (missed.length) {
+      out.push(`<p style="margin:16px 0 4px;font-weight:700;color:${EC.brand}">Ranked choices you didn't get</p>`);
+      out.push(`<table cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr><th ${th}>Your rank</th><th ${th}>Weekend</th><th ${th}>Why</th></tr>`);
+      for (const c of missed) out.push(`<tr><td ${td}>#${c.rank}</td><td ${td} nowrap><span style="white-space:nowrap">${esc(lbl(c.date, c.service))}</span></td><td ${td}>${esc(c.reason)}</td></tr>`);
+      out.push(`</table>`);
+    }
+    if (notNeeded.length) {
+      const a = notNeeded[0].rank, b = notNeeded[notNeeded.length - 1].rank;
+      out.push(`<p style="margin:12px 0 0;color:${EC.soft}">${a === b ? `Your choice #${a} wasn't needed` : `Your choices #${a}–#${b} weren't needed`} once you reached your number.</p>`);
+    }
+    if (unr) out.push(`<p style="margin:14px 0 0">If you'd prefer different weekends in place of the ones you didn't rank, let me know and I'll see what swaps are possible.</p>`);
+  }
+  out.push(`<p style="margin:16px 0 0">Thanks,<br>${esc(signature)}</p></div>`);
+  return out.join("");
+}
