@@ -63,7 +63,8 @@ function why(p, anon) {
     if (l.other) bits.push(`${l.other} to someone who ranked it and had fewer weekends at that point`);
     if (l.holiday) bits.push(`${l.holiday} paid-holiday weekend${l.holiday === 1 ? "" : "s"} that went to someone else (holidays are spread out)`);
     if (l.sameWeekend) bits.push(`${l.sameWeekend} where they already had the other service that weekend`);
-    parts.push(`Higher-ranked choices that went elsewhere: ${bits.join("; ")}.`);
+    const all = p.got < p.target || p.notRanked.length;
+    parts.push(`${all ? "Their ranked weekends that went elsewhere" : "Higher-ranked choices that went elsewhere"}: ${bits.join("; ")}.`);
   }
   if (p.notRanked.length) {
     if (anon) parts.push(`${p.notRanked.length} unranked weekend${p.notRanked.length === 1 ? " was" : "s were"} assigned to bring them up to their number.`);
