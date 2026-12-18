@@ -13,7 +13,7 @@ function emailDraft(s, lbl, signature = "Jegen") {
   const names = s.moves.map((m) => `Dr. ${m.name}`);
   const hi = names.length === 2 ? `${names[0]} and ${names[1]}` : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   const from = (m) => s.moves.find((x) => x.gives.date === m.gets.date && x.gives.service === m.gets.service);
-  const lines = s.moves.map((m) => `• Dr. ${m.name} takes ${lbl(m.gets)}, which was on your preference list (currently Dr. ${from(m).name}'s)`);
+  const lines = s.moves.map((m) => `• Dr. ${m.name} takes ${lbl(m.gets)}, which was your #${m.getsRank} choice (currently Dr. ${from(m).name}'s)`);
   const ask = others.length === 1
     ? "I found a swap where you'd each get a weekend you had asked for. Would you both be able to swap?"
     : "I found a three-way swap where each of you would get a weekend you had asked for. Would you all be able to swap?";
