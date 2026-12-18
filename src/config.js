@@ -165,8 +165,10 @@ export const ATTENDING_BY_NAME = Object.fromEntries(ATTENDINGS.map(a => [a.name,
 
 // How each attending is addressed in emails: these four as "Dr. <name>", everyone else by first name.
 export const FORMAL_ADDRESS = ["Ambal", "Carlo", "Sims", "Winter"];
+export const PREFERRED_FIRST = { Bhatia: "Sajan" };
 export function addressName(name) {
   if (FORMAL_ADDRESS.includes(name)) return `Dr. ${name}`;
+  if (PREFERRED_FIRST[name]) return PREFERRED_FIRST[name];
   const a = ATTENDINGS.find((x) => x.name === name);
   return a?.fullName ? a.fullName.split(" ")[0] : `Dr. ${name}`;
 }
