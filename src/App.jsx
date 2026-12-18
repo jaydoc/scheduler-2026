@@ -12,7 +12,7 @@ import "./App.css";
 import {
   YEAR, SERVICES, ATTENDINGS, ATTENDING_BY_NAME, ADMIN_EMAIL, WEEKENDS, FIXED_BLOCKS,
   ON_SERVICE, SERVICE_ROLES, ROLE_LABELS, MONTH_KEYS, MONTH_ABBR, MONTH_FULL, TOTAL_SLOTS, SCHEDULER_NAME,
-  DEFAULT_MAX_ESTIMATE, DEADLINE_MS, DEADLINE_LABEL,
+  DEFAULT_MAX_ESTIMATE, DEADLINE_MS, DEADLINE_LABEL, addressName,
 } from "./config.js";
 import { computeTargets, allocate, estimateAllMax, countSchedule, makeRng } from "./allocate.js";
 import { createStore, personalLinkUrl } from "./store.js";
@@ -798,9 +798,9 @@ export default function App() {
     const capped = fairness.people.filter((p) => p.request && (p.request.type === "max" || (p.request.type === "number" && p.request.n > p.target)) && p.target > 0);
     return capped.length ? Math.min(...capped.map((p) => p.target)) : null;
   }, [fairness]);
-  const summaryText = (p) => personalSummary(p, WEEKENDS, { greeting: `Dr. ${p.name}`, level: fairLevel });
+  const summaryText = (p) => personalSummary(p, WEEKENDS, { greeting: addressName(p.name), level: fairLevel });
   const fairScale = useMemo(() => (fairness ? Math.max(1, ...fairness.people.map((p) => Math.max(p.target, p.got))) : 1), [fairness]);
-  const summaryHtml = (p) => personalEmailHtml(p, WEEKENDS, { greeting: `Dr. ${p.name}`, level: fairLevel, scale: fairScale });
+  const summaryHtml = (p) => personalEmailHtml(p, WEEKENDS, { greeting: addressName(p.name), level: fairLevel, scale: fairScale });
   /** Copy the summary as formatted text (with the bar) so it pastes into Outlook as-is. */
   const copySummary = async (p, quiet = false) => {
     const html = summaryHtml(p), text = summaryText(p);
@@ -1035,7 +1035,7 @@ export default function App() {
   const composeHref = (a, url) => {
     const subject = `Your ${YEAR} weekend scheduler link`;
     const body =
-`Hi Dr. ${a.name},
+`Hi ${addressName(a.name)},
 
 Here is your personal link for the ${YEAR} weekend scheduler:
 

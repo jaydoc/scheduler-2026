@@ -162,3 +162,11 @@ export const MONTH_FULL = ["January","February","March","April","May","June","Ju
 export const TOTAL_SLOTS = WEEKENDS.length * 2;
 export const ATTENDING_BY_EMAIL = Object.fromEntries(ATTENDINGS.map(a => [a.email.toLowerCase(), a]));
 export const ATTENDING_BY_NAME = Object.fromEntries(ATTENDINGS.map(a => [a.name, a]));
+
+// How each attending is addressed in emails: these four as "Dr. <name>", everyone else by first name.
+export const FORMAL_ADDRESS = ["Ambal", "Carlo", "Sims", "Winter"];
+export function addressName(name) {
+  if (FORMAL_ADDRESS.includes(name)) return `Dr. ${name}`;
+  const a = ATTENDINGS.find((x) => x.name === name);
+  return a?.fullName ? a.fullName.split(" ")[0] : `Dr. ${name}`;
+}
