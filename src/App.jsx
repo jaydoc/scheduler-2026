@@ -16,7 +16,7 @@ import {
 } from "./config.js";
 import { computeTargets, allocate, estimateAllMax, countSchedule, makeRng } from "./allocate.js";
 import { createStore, personalLinkUrl } from "./store.js";
-import { analyzeFairness } from "./fairness.js";
+import { analyzeFairness, personalSummary } from "./fairness.js";
 import FairnessReport from "./FairnessReport.jsx";
 
 // ---------------------------------------------------------------------
@@ -562,6 +562,7 @@ export default function App() {
   const [fillShortFirst, setFillShortFirst] = useState(false);
   const [showFairness, setShowFairness] = useState(false);
   const [fairAnon, setFairAnon] = useState(false);
+  const [openSummary, setOpenSummary] = useState(null);   // name whose personal summary is expanded
 
   const dragIndex = useRef(null);
   const onDragStartItem = (index) => () => { dragIndex.current = index; };
@@ -790,6 +791,39 @@ export default function App() {
       targets: allocatedSchedule.targets,
     });
   }, [allocatedSchedule, allSubmissions]);
+  const fairLevel = useMemo(() => {
+    if (!fairness) return null;
+    const capped = fairness.people.filter((p) => p.request && (p.request.type === "max" || (p.request.type === "number" && p.request.n > p.target)) && p.target > 0);
+    return capped.length ? Math.min(...capped.map((p) => p.target)) : null;
+  }, [fairness]);
+  const summaryText = (p) => personalSummary(p, WEEKENDS, { greeting: `Dr. ${p.name}`, level: fairLevel });
+  const summaryMailto = (p) => {
+    const a = ATTENDING_BY_NAME[p.name];
+    return `mailto:${encodeURIComponent(a?.email || "")}?subject=${encodeURIComponent(`Your ${YEAR} weekends`)}&body=${encodeURIComponent(summaryText(p))}`;
+  };
+  // Outlook can cut off long mailto links, so long summaries go via the clipboard.
+  const composeSummary = async (p) => {
+    const full = summaryMailto(p);
+    if (full.length <= 1800) { window.location.href = full; return; }
+    const a = ATTENDING_BY_NAME[p.name];
+    try { await navigator.clipboard.writeText(summaryText(p)); } catch { /* ignore */ }
+    window.location.href = `mailto:${encodeURIComponent(a?.email || "")}?subject=${encodeURIComponent(`Your ${YEAR} weekends`)}`;
+    setTimeout(() => alert("This summary is long, so it has been copied. Paste it into the email (Ctrl+V)."), 300);
+  };
+  const renderSummaryTools = (p) => {
+    if (!p.target && !p.got) return null;
+    const open = openSummary === p.name;
+    return (
+      <div style={{ borderTop: '1px dashed #e2e8f0', paddingTop: 8 }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <button className="btn" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => setOpenSummary(open ? null : p.name)}>{open ? 'Hide personal summary' : 'Personal summary'}</button>
+          <button className="btn" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => composeSummary(p)}>Compose email</button>
+          <button className="btn" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => copyText(summaryText(p))}>Copy</button>
+        </div>
+        {open && <pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit', fontSize: 12.5, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: 10, marginTop: 8, lineHeight: 1.45 }}>{summaryText(p)}</pre>}
+      </div>
+    );
+  };
   const fairGenerated = () => `Generated ${new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}`;
   const downloadGroupReport = async () => {
     if (!fairness) return;
@@ -958,7 +992,7 @@ export default function App() {
     } catch (e) { alert("Failed to reissue: " + e.message); } finally { setLinksBusy(false); }
   };
   const copyText = async (t) => {
-    try { await navigator.clipboard.writeText(t); alert("Link copied."); } catch { window.prompt("Copy this link:", t); }
+    try { await navigator.clipboard.writeText(t); alert("Copied."); } catch { window.prompt("Copy this link:", t); }
   };
   const composeHref = (a, url) => {
     const subject = `Your ${YEAR} weekend scheduler link`;
@@ -1524,7 +1558,7 @@ Jegen`;
               <button className="btn" onClick={downloadGroupReport}>Download group version</button>
               <button className="btn" onClick={() => setShowFairness(false)}>Close</button>
             </div>
-            <FairnessReport analysis={fairness} anon={fairAnon} seed={allocatedSchedule.seed} generated={fairGenerated()} />
+            <FairnessReport analysis={fairness} anon={fairAnon} seed={allocatedSchedule.seed} generated={fairGenerated()} renderExtra={renderSummaryTools} />
           </div>
         </div>
       )}
