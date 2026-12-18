@@ -17,7 +17,7 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 function Tile({ big, small }) {
   return (
-    <div style={{ flex: "1 1 150px", background: "#fff", border: `1px solid ${C.line}`, borderRadius: 12, padding: "12px 14px" }}>
+    <div style={{ flex: "1 1 0", minWidth: 0, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 12, padding: "12px 14px" }}>
       <div style={{ fontSize: 24, fontWeight: 800, color: C.ink, lineHeight: 1.15 }}>{big}</div>
       <div style={{ fontSize: 12, color: C.soft, marginTop: 2 }}>{small}</div>
     </div>
@@ -143,7 +143,7 @@ function Section({ title, note, accent, people, scale, anon, renderExtra, pdf })
  * @param anon         true = group version (no names, no scheduler-specific detail)
  * @param renderExtra  optional (person) => node, shown at the bottom of each card (named version only)
  */
-export default function FairnessReport({ analysis, anon = false, seed, generated, renderExtra, pdf = false }) {
+export default function FairnessReport({ analysis, anon = false, seed, generated, renderExtra, pdf = false, compact = false }) {
   const { people, summary: s } = analysis;
   const labels = anon ? anonLabels(people.map((p) => p.name), String(seed || "")) : null;
   const all = people.map((p) => ({ ...p, label: anon ? labels[p.name] : p.name })).sort((a, b) => a.label.localeCompare(b.label));
@@ -162,7 +162,7 @@ export default function FairnessReport({ analysis, anon = false, seed, generated
         {generated && <div style={{ fontSize: 12, opacity: 0.85, marginTop: 2 }}>{generated}{!anon && seed ? ` · lottery seed ${seed}` : ""}</div>}
       </div>
 
-      <div data-pdf-block="" style={{ display: "flex", flexWrap: "wrap", gap: 10, margin: "14px 0" }}>
+      <div data-pdf-block="" style={{ display: "flex", flexWrap: compact ? "nowrap" : "wrap", gap: compact ? 8 : 10, margin: "14px 0" }}>
         <Tile big={`${s.filled} / ${s.slots}`} small="weekend slots filled" />
         <Tile big={pct(s.fromRanksPct)} small={`of weekends were people's own choices (${s.fromRanks})`} />
         <Tile big={`${s.metNumber} / ${s.activeCount}`} small="people who got their full number" />
@@ -178,7 +178,46 @@ export default function FairnessReport({ analysis, anon = false, seed, generated
         {!anon && " The lottery seed only breaks ties; the same seed and submissions always give the same result."}
       </div>
 
-      <div data-pdf-block="" style={{ marginTop: 16 }}><Legend /></div>
+      {compact ? (
+        <div data-pdf-block="" style={{ marginTop: 18 }}>
+          <h3 style={{ fontSize: 16, margin: "0 0 2px" }}>Everyone at a glance</h3>
+          <Legend />
+          <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 12.5 }}>
+            <thead>
+              <tr style={{ color: C.soft, textAlign: "left" }}>
+                <th style={{ padding: "4px 8px 4px 0", fontWeight: 600 }}>Attending</th>
+                <th style={{ padding: "4px 8px", fontWeight: 600 }}>Asked for</th>
+                <th style={{ padding: "4px 8px", fontWeight: 600, width: "45%" }}>Weekends received</th>
+                <th style={{ padding: "4px 8px", fontWeight: 600, textAlign: "right" }}>Got / number</th>
+              </tr>
+            </thead>
+            <tbody>
+              {active.map((p) => (
+                <tr key={p.name} style={{ borderTop: `1px solid ${C.line}` }}>
+                  <td style={{ padding: "4px 8px 4px 0", whiteSpace: "nowrap", fontWeight: 600 }}>{p.label}</td>
+                  <td style={{ padding: "4px 8px", color: C.soft }}>{reqLabel(p.request)}</td>
+                  <td style={{ padding: "4px 8px" }}><Bar p={p} scale={scale} /></td>
+                  <td style={{ padding: "4px 8px", textAlign: "right" }}><b>{p.got}</b> / {p.target}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {(() => {
+            const counts = {};
+            unrankedGroup.forEach((p) => { const n = p.notRanked.length; counts[n] = (counts[n] || 0) + 1; });
+            const parts = Object.entries(counts).sort((a, b) => +a[0] - +b[0]).map(([n, k]) => `${k} ${k === 1 ? "was" : "were"} given ${n} weekend${+n === 1 ? "" : "s"} not on their list`);
+            return (
+              <div style={{ fontSize: 12.5, color: C.ink, marginTop: 10, lineHeight: 1.5 }}>
+                {unrankedGroup.length
+                  ? <>Of {active.length} attendings who asked for weekends, {parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]}, because their rankings ran out before they reached their number. Each will receive a personal summary explaining why.</>
+                  : <>Every attending received only weekends from their own rankings.</>}
+                {none.length > 0 && <> {none.length} attending{none.length === 1 ? "" : "s"} did not ask for weekends.</>}
+              </div>
+            );
+          })()}
+        </div>
+      ) : <div data-pdf-block="" style={{ marginTop: 16 }}><Legend /></div>}
+      {!compact && <>
 
       <Section title={anon ? "Given weekends they didn't rank" : "Asked to consider weekends they didn't rank"} accent={C.unranked} people={unrankedGroup} scale={scale} anon={anon} renderExtra={extra} pdf={pdf}
         note="Their rankings ran out before they reached their number (mostly because choices in other people's service months went to the attending on service), so open weekends were used to bring them up to it." />
@@ -198,10 +237,11 @@ export default function FairnessReport({ analysis, anon = false, seed, generated
         </section>
       )}
 
-      <div data-pdf-block="" style={{ fontSize: 12, color: C.soft, marginTop: 22, borderTop: `1px solid ${C.line}`, paddingTop: 10, lineHeight: 1.5 }}>
+      </>}
+      {!compact && <div data-pdf-block="" style={{ fontSize: 12, color: C.soft, marginTop: 22, borderTop: `1px solid ${C.line}`, paddingTop: 10, lineHeight: 1.5 }}>
         "Top choices" compares each person's top N ranked weekends (N = their number) with what they received. On-service priority means many top choices
         in someone else's service month go to that attending first, so 40–60% is typical even when everything is working as intended.
-      </div>
+      </div>}
     </div>
   );
 }

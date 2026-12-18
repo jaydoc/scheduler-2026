@@ -844,7 +844,7 @@ export default function App() {
     setPdfBusy(true);
     try {
       const { elementToPdf } = await import("./pdfExport.js");
-      await elementToPdf(<FairnessReport analysis={fairness} anon pdf generated={fairGenerated()} seed={allocatedSchedule.seed} />, `${YEAR}-weekend-allocation-summary.pdf`);
+      await elementToPdf(<FairnessReport analysis={fairness} anon pdf compact generated={fairGenerated()} seed={allocatedSchedule.seed} />, `${YEAR}-weekend-allocation-summary.pdf`);
     } catch (e) { alert("Could not make the PDF: " + e.message); } finally { setPdfBusy(false); }
   };
   const downloadGroupReport = async () => {
