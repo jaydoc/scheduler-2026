@@ -12,25 +12,19 @@ function emailDraft(s, lbl, signature = "Jegen") {
   const [a, ...others] = s.moves;
   const names = s.moves.map((m) => `Dr. ${m.name}`);
   const hi = names.length === 2 ? `${names[0]} and ${names[1]}` : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-  const lines = s.moves.map((m) => {
-    const from = s.moves.find((x) => x.gives.date === m.gets.date && x.gives.service === m.gets.service);
-    return `• Dr. ${m.name} would take ${lbl(m.gets)} (currently Dr. ${from.name}'s) and give up ${lbl(m.gives)}`;
-  });
-  const askOthers = others.map((m) => `Dr. ${m.name}`);
+  const from = (m) => s.moves.find((x) => x.gives.date === m.gets.date && x.gives.service === m.gets.service);
+  const lines = s.moves.map((m) => `• Dr. ${m.name} takes ${lbl(m.gets)} (currently Dr. ${from(m).name}'s)`);
+  const ask = others.length === 1
+    ? `Dr. ${others[0].name}, you had ranked ${lbl(others[0].gets)} in your preferences. Would you both be able to swap?`
+    : "Each of you ranked the weekend you would be taking. Would you all be able to do this three-way swap?";
   return [
     `Hi ${hi},`,
     "",
-    `Dr. ${a.name} has asked to swap ${lbl(a.gives)}, a weekend that wasn't on their list. Looking back at everyone's weekend preferences, here is a ${s.moves.length === 2 ? "trade that might work for both of you" : "three-way trade that might work for all of you"}:`,
+    `Dr. ${a.name} would like to swap ${lbl(a.gives)}, which wasn't on their list. ${ask}`,
     "",
     ...lines,
     "",
-    others.length === 1
-      ? `Dr. ${others[0].name}, you had ranked ${lbl(others[0].gets)} in your original preferences, so I hoped this might suit you, but there's no obligation at all.`
-      : `${askOthers.join(" and ")}, you each ranked the weekend you would be taking in your original preferences, so I hoped this might suit you, but there's no obligation at all.`,
-    "",
-    "Please reply all and let me know whether this works for you.",
-    "",
-    "Thanks,",
+    "Thanks for considering,",
     signature,
   ].join("\n");
 }
