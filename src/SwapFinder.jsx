@@ -61,7 +61,7 @@ export default function SwapFinder({ weekends, schedule, how, rankings, forced, 
     body: emailDraft(s, lbl),
   });
   const openOutlook = () => {
-    const to = draft.to.split(/[;,]\s*/).filter(Boolean).join(",");
+    const to = draft.to.split(/[;,]\s*/).filter(Boolean).join(";");
     window.location.href = `mailto:${to}?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(draft.body)}`;
   };
   const copyDraft = async () => {
