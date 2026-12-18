@@ -209,7 +209,7 @@ export default function FairnessReport({ analysis, anon = false, seed, generated
             return (
               <div style={{ fontSize: 12.5, color: C.ink, marginTop: 10, lineHeight: 1.5 }}>
                 {unrankedGroup.length
-                  ? <>Of {active.length} attendings who asked for weekends, {parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]}, because their rankings ran out before they reached their number. Each will receive a personal summary explaining why.</>
+                  ? <>Of {active.length} attendings who asked for weekends, {parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]}, because their rankings ran out before they reached their number.</>
                   : <>Every attending received only weekends from their own rankings.</>}
                 {none.length > 0 && <> {none.length} attending{none.length === 1 ? "" : "s"} did not ask for weekends.</>}
               </div>
