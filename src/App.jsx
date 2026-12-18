@@ -18,6 +18,7 @@ import { computeTargets, allocate, estimateAllMax, countSchedule, makeRng } from
 import { createStore, personalLinkUrl } from "./store.js";
 import { analyzeFairness, personalSummary, personalEmailHtml } from "./fairness.js";
 import FairnessReport from "./FairnessReport.jsx";
+import SwapFinder from "./SwapFinder.jsx";
 
 // ---------------------------------------------------------------------
 // Weekend list in the shape the screens use: months["01"] = [{ day, date, rni, coa, isTaken, detail }]
@@ -562,7 +563,8 @@ export default function App() {
   const [fillShortFirst, setFillShortFirst] = useState(false);
   const [showFairness, setShowFairness] = useState(false);
   const [fairAnon, setFairAnon] = useState(false);
-  const [openSummary, setOpenSummary] = useState(null);   // name whose personal summary is expanded
+  const [openSummary, setOpenSummary] = useState(null);
+  const [showSwaps, setShowSwaps] = useState(false);   // name whose personal summary is expanded
 
   const dragIndex = useRef(null);
   const onDragStartItem = (index) => () => { dragIndex.current = index; };
@@ -836,6 +838,20 @@ export default function App() {
         {open && <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, padding: 12, marginTop: 8, overflowX: 'auto' }} dangerouslySetInnerHTML={{ __html: summaryHtml(p) }} />}
       </div>
     );
+  };
+  const forcedWeekends = useMemo(() => {
+    if (!fairness) return [];
+    return fairness.people.flatMap((p) => p.notRanked.filter((x) => x.how !== "edited").map((x) => ({ name: p.name, date: x.date, service: x.service })))
+      .sort((a, b) => a.name.localeCompare(b.name) || a.date.localeCompare(b.date));
+  }, [fairness]);
+  const applySwapMoves = (moves) => {
+    setAllocatedSchedule((prev) => {
+      const schedule = JSON.parse(JSON.stringify(prev.schedule));
+      const how = { ...prev.how };
+      for (const m of moves) { (schedule[m.gets.date] ||= {})[m.gets.service] = m.name; how[`${m.gets.date}|${m.gets.service}`] = "edited"; }
+      return { ...prev, schedule, how };
+    });
+    setTimeout(() => alert("Swap applied. Click \"Save Allocation to Database\" to keep it, then download the updated Word document."), 50);
   };
   const fairGenerated = () => `Generated ${new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}`;
   const [pdfBusy, setPdfBusy] = useState(false);
@@ -1568,6 +1584,14 @@ Jegen`;
         </div>
       )}
 
+      {showSwaps && allocatedSchedule && (
+        <SwapFinder
+          weekends={WEEKENDS} schedule={allocatedSchedule.schedule} how={allocatedSchedule.how || {}}
+          rankings={Object.fromEntries(allSubmissions.map((x) => [x.who, Array.isArray(x.rankings) ? x.rankings : []]))}
+          forced={forcedWeekends} emails={Object.fromEntries(ATTENDINGS.map((a) => [a.name, a.email]))}
+          onApply={applySwapMoves} onClose={() => setShowSwaps(false)}
+        />
+      )}
       {showFairness && fairness && (
         <div className="modal-overlay" style={{ zIndex: 200 }}>
           <div className="modal" style={{ width: 'min(1100px, 96vw)', maxHeight: '92vh', overflow: 'auto' }}>
@@ -1695,6 +1719,9 @@ Jegen`;
             </div>
 
             <div style={{ display: "flex", gap: 8, flexWrap: 'wrap' }}>
+              <button className="btn btn-green" onClick={() => setShowSwaps(true)}>
+                🔁 Swap Finder
+              </button>
               <button className="btn btn-green" onClick={() => { setFairAnon(false); setShowFairness(true); }}>
                 📊 Fairness Report
               </button>
