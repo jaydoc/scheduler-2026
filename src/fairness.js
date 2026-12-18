@@ -49,7 +49,9 @@ export function analyzeFairness({ names, weekends, schedule, how, rankings, requ
     const holidays = mine.filter((x) => wk[x.date].paid).length;
 
     // Why ranked weekends they ranked above their lowest one received (or all, if short) went elsewhere.
-    const worst = got >= target && ranksGot.length ? ranksGot[ranksGot.length - 1] : prefs.length;
+    // If they were short or given unranked weekends, explain every ranked weekend they didn't get.
+    const notRankedCount = mine.filter((x) => !pos[slotKey(x.date, x.service)]).length;
+    const worst = got >= target && !notRankedCount && ranksGot.length ? ranksGot[ranksGot.length - 1] : prefs.length;
     const lost = { onService: 0, other: 0, sameWeekend: 0, holiday: 0 };
     const myDates = new Set(mine.map((x) => x.date));
     prefs.slice(0, worst).forEach((r) => {
