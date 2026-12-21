@@ -1,7 +1,7 @@
 // =====================================================================
 //  Builds the group's Word document (same layout as the 2026/2027 shell):
 //  title, revision date, month pairs in two-column tables with yellow
-//  headings that list the on-service attendings, weekend lines
+//  light-green headings that list the on-service attendings, weekend lines
 //  "date  RNI/COA", and a Weekend Totals table with no blank cells.
 // =====================================================================
 import {
@@ -14,7 +14,7 @@ import {
 
 const ARIAL = "Arial";
 // UAB colours (match the monthly schedule)
-const GREEN = "1A5632", DARK = "033319", GOLD = "FDB913", NAMES = "FDE9A6", TINT = "F2F8F3", INK = "1E1E1E";
+const GREEN = "1A5632", DARK = "033319", GOLD = "FDB913", HEAD = "DCEBE0", TINT = "F4F9F5", INK = "1E1E1E";
 const border = { style: BorderStyle.SINGLE, size: 4, color: "A6A6A6" };
 const borders = { top: border, bottom: border, left: border, right: border };
 
@@ -30,8 +30,8 @@ function monthHeadingRuns(mk) {
   const text = monthHeading(mk);
   const i = text.indexOf(" (");
   const label = i < 0 ? text : text.slice(0, i);
-  const runs = [run(label, { bold: true, color: "FFFFFF", size: 21 })];
-  if (i >= 0) runs.push(run(text.slice(i), { color: NAMES, size: 18 }));
+  const runs = [run(label, { bold: true, color: DARK, size: 22 })];
+  if (i >= 0) runs.push(run(text.slice(i), { bold: true, color: INK, size: 20 }));
   return runs;
 }
 
@@ -42,8 +42,8 @@ function weekendLines(mk, schedule) {
   ].sort((a, b) => a.date.localeCompare(b.date));
   return items.map((w) => {
     const boldDetail = w.paid || w.fixed;
-    const runs = [run(w.day, { bold: true, color: boldDetail ? GREEN : INK })];
-    if (w.detail) runs.push(run(` (${w.detail})`, { bold: boldDetail, color: boldDetail ? GREEN : INK }));
+    const runs = [run(w.day, { bold: true })];
+    if (w.detail) runs.push(run(` (${w.detail})`, { bold: boldDetail }));
     runs.push(run(`   ${w.RNI || "____"}/${w.COA || "____"}`));
     return new Paragraph({ children: runs, spacing: { after: 0 } });
   });
@@ -67,7 +67,7 @@ function monthPairTable(mkA, mkB, schedule) {
     columnWidths: [W1, W2],
     layout: TableLayoutType.FIXED,
     rows: [
-      new TableRow({ cantSplit: true, children: [cell(head(mkA), W1, GREEN), cell(head(mkB), W2, GREEN)] }),
+      new TableRow({ cantSplit: true, children: [cell(head(mkA), W1, HEAD), cell(head(mkB), W2, HEAD)] }),
       new TableRow({ cantSplit: true, children: [cell(weekendLines(mkA, schedule), W1), cell(weekendLines(mkB, schedule), W2)] }),
     ],
   });
@@ -94,8 +94,8 @@ function totalsTable(schedule) {
     new TableRow({
       children: [new TableCell({
         columnSpan: cols, borders,
-        shading: { type: ShadingType.CLEAR, color: "auto", fill: GREEN },
-        children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [tnr("Weekend Totals", { bold: true, color: "FFFFFF" })] })],
+        shading: { type: ShadingType.CLEAR, color: "auto", fill: HEAD },
+        children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [tnr("Weekend Totals", { bold: true, color: DARK })] })],
       })],
     }),
   ];
