@@ -46,3 +46,13 @@ test("three-way swap when no direct trade exists", () => {
   const next = applySwap(schedule, res.threeWay[0].moves);
   assert.deepEqual([next["2027-08-14"].RNI, next["2027-01-09"].RNI, next["2027-03-06"].COA], ["B", "C", "A"]);
 });
+
+test("relaxed: B ranked A's weekend; A gets one of B's weekends that A didn't rank", () => {
+  const schedule = { "2027-08-14": { RNI: "A" }, "2027-02-13": { COA: "B" } };
+  const rankings = { A: [], B: [r("2027-08-14", "RNI", 2), r("2027-02-13", "COA", 1)] };
+  const res = findSwaps({ weekends, schedule, rankings, give: { date: "2027-08-14", service: "RNI" }, avoidMonths: ["08"] });
+  assert.equal(res.twoWay.length, 0);
+  assert.equal(res.relaxed.length, 1);
+  assert.equal(res.rankers[0].name, "B");
+  assert.equal(res.rankers[0].reason, null);
+});
