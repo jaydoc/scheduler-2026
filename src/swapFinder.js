@@ -40,7 +40,7 @@ export function findSwaps({ weekends, schedule, how = {}, rankings, give, avoidM
   const pos = Object.fromEntries(Object.keys(rankings).map((n) => [n, cleanRanks(rankings[n], wk)]));
   const rk = (n, slot) => pos[n]?.[key(slot.date, slot.service)] || null;
   const A = holder[key(give.date, give.service)];
-  if (!A) return { requester: null, give, twoWay: [], threeWay: [], rankedBy: [] };
+  if (!A) return { requester: null, give, twoWay: [], threeWay: [], relaxed: [], rankedBy: [], rankers: [] };
   const avoid = new Set(avoidMonths);
   const month = (d) => d.slice(5, 7);
 
@@ -88,8 +88,37 @@ export function findSwaps({ weekends, schedule, how = {}, rankings, give, avoidM
     }
   }
 
+  // Relaxed: B ranked X, and A takes any of B's weekends outside A's excluded months
+  // (A only wants to be rid of X; the weekend A gets need not be on A's list).
+  const relaxed = [];
+  for (const B of rankedBy) {
+    for (const Y of holds[B] || []) {
+      if (rk(A, Y) || !okForA(Y)) continue;          // ranked ones are already in twoWay
+      if (!fits(A, X, Y) || !fits(B, Y, X)) continue;
+      const moves = [mv(A, X, Y), mv(B, Y, X)];
+      relaxed.push({ moves, score: (rk(B, X) || 60) + (rk(B, Y) ? Math.max(0, rk(B, X) - rk(B, Y)) * 0.5 : 0) });
+    }
+  }
+
+  // Why each person who ranked X has no trade.
+  const rankers = rankedBy.map((B) => {
+    const n2 = twoWay.filter((t) => t.moves[1].name === B).length;
+    const n3 = threeWay.filter((t) => t.moves[1].name === B).length;
+    const nr = relaxed.filter((t) => t.moves[1].name === B).length;
+    let reason = null;
+    if (!n2 && !n3 && !nr) {
+      const otherSide = (holds[B] || []).some((h) => h.date === X.date);
+      const theirs = holds[B] || [];
+      if (otherSide) reason = `already works the ${X.service === "RNI" ? "COA" : "RNI"} side that weekend`;
+      else if (!theirs.length) reason = "has no weekends to trade";
+      else if (theirs.every((Y) => !okForA(Y))) reason = "all their weekends are in the excluded months";
+      else reason = `every weekend they have clashes with one ${A} already works`;
+    }
+    return { name: B, rank: rk(B, X), twoWay: n2, threeWay: n3, relaxed: nr, reason };
+  }).sort((a, b) => a.rank - b.rank);
+
   const sortCut = (l) => l.sort((a, b) => a.score - b.score).slice(0, maxResults);
-  return { requester: A, give: X, twoWay: sortCut(twoWay), threeWay: sortCut(threeWay), rankedBy };
+  return { requester: A, give: X, twoWay: sortCut(twoWay), threeWay: sortCut(threeWay), relaxed: sortCut(relaxed), rankedBy, rankers };
 }
 
 /** Apply a suggestion's moves to a schedule (returns a new schedule). */

@@ -14,10 +14,13 @@ function emailDraft(s, lbl, signature = "Jegen") {
   const names = s.moves.map((m) => addressName(m.name));
   const hi = names.length === 2 ? `${names[0]} and ${names[1]}` : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   const from = (m) => s.moves.find((x) => x.gives.date === m.gets.date && x.gives.service === m.gets.service);
-  const lines = s.moves.map((m) => `• ${addressName(m.name)} takes ${lbl(m.gets)}, which was your #${m.getsRank} choice (currently ${addressName(from(m).name)}'s)`);
-  const ask = others.length === 1
-    ? "I found a swap where you'd each get a weekend you had asked for. Would you both be able to swap?"
-    : "I found a three-way swap where each of you would get a weekend you had asked for. Would you all be able to swap?";
+  const lines = s.moves.map((m) => `• ${addressName(m.name)} takes ${lbl(m.gets)}${m.getsRank ? `, which was your #${m.getsRank} choice` : ""} (currently ${addressName(from(m).name)}'s)`);
+  const allRanked = s.moves.every((m) => m.getsRank);
+  const ask = !allRanked
+    ? `${addressName(others[0].name)}, ${lbl(others[0].gets)} was your #${others[0].getsRank} choice. Would you both be able to swap?`
+    : others.length === 1
+      ? "I found a swap where you'd each get a weekend you had asked for. Would you both be able to swap?"
+      : "I found a three-way swap where each of you would get a weekend you had asked for. Would you all be able to swap?";
   return [
     `Hi ${hi},`,
     "",
@@ -82,7 +85,7 @@ export default function SwapFinder({ weekends, schedule, how, rankings, forced, 
       {m.givesRank ? <span style={{ color: C.soft }}> (their {nth(m.givesRank)}{m.givesHow === "on-service" ? ", on-service priority" : ""})</span>
         : <span style={{ color: C.amber }}> (not on their list)</span>}
       {" → takes "}<b>{lbl(m.gets)}</b>
-      <span style={{ color: C.green }}> (their {nth(m.getsRank)} choice)</span>
+      {m.getsRank ? <span style={{ color: C.green }}> (their {nth(m.getsRank)} choice)</span> : <span style={{ color: C.amber }}> (not on their list)</span>}
       {m.givesHow === "on-service" && m.givesRank && <span style={{ marginLeft: 6, fontSize: 11, color: C.amber, border: `1px solid ${C.amber}`, borderRadius: 999, padding: "0 6px" }}>gives up an on-service weekend</span>}
     </div>
   );
@@ -173,7 +176,28 @@ export default function SwapFinder({ weekends, schedule, how, rankings, forced, 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(420px, 1fr))", gap: 8 }}>
               {res.threeWay.map((s, i) => <Suggestion key={i} s={s} i={res.twoWay.length + i} />)}
             </div>
-            {res.rankedBy.length > 0 && !res.twoWay.length && !res.threeWay.length && (
+            {res.relaxed.length > 0 && <>
+              <h4 style={{ margin: "16px 0 2px" }}>Other options ({res.relaxed.length})</h4>
+              <div style={{ fontSize: 12, color: C.soft, marginBottom: 6 }}>
+                The other attending ranked {lbl(give)}; the weekend {A} would get in return wasn't on {A}'s list, but is outside the excluded months. Worth offering if {A} just wants to be rid of this one.
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(420px, 1fr))", gap: 8 }}>
+                {res.relaxed.map((s, i) => <Suggestion key={i} s={s} i={res.twoWay.length + res.threeWay.length + i} />)}
+              </div>
+            </>}
+            {res.rankers.length > 0 && (
+              <details style={{ marginTop: 14, fontSize: 13 }}>
+                <summary style={{ cursor: "pointer", fontWeight: 600 }}>Everyone who ranked {lbl(give)} ({res.rankers.length})</summary>
+                <ul style={{ margin: "6px 0 0 18px", padding: 0, lineHeight: 1.6 }}>
+                  {res.rankers.map((r) => (
+                    <li key={r.name}><b>{r.name}</b> (their #{r.rank}) — {r.reason
+                      ? <span style={{ color: C.amber }}>no trade: {r.reason}</span>
+                      : <span style={{ color: C.green }}>{[r.twoWay && `${r.twoWay} two-way`, r.threeWay && `${r.threeWay} three-way`, r.relaxed && `${r.relaxed} other`].filter(Boolean).join(", ")} option(s)</span>}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            {res.rankedBy.length > 0 && !res.twoWay.length && !res.threeWay.length && !res.relaxed.length && (
               <div style={{ fontSize: 13, color: C.amber }}>
                 No trade works where everyone gets a weekend they ranked{avoid.length ? " outside the months you excluded" : ""}. Try un-selecting a month, or ask the people above directly.
               </div>
